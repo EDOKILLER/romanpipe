@@ -1,4 +1,4 @@
-ROMANPIPE 1.0 – i dati del Nancy Grace Roman Space Telescope
+ROMANPIPE 1.1 – i dati del Nancy Grace Roman Space Telescope
 © 2026 Edoardo Battistel · licenza BSD-3
 
 Cerca i file del telescopio spaziale Roman, li fa scegliere, li scarica e li analizza.
@@ -8,8 +8,16 @@ ATTENZIONE: i file di Roman NON sono FITS ma ASDF (.asdf). RomanPipe li legge
 direttamente e, se servono, li converte in FITS per AutoAstroPipe, FITS Lab o DS9.
 
 ------------------------------------------------------------------------------
+NOVITÀ DELLA 1.1 (8/12/2026)
+  - Mosaici di livello 3 (_coadd.asdf): i dati sono già in MJy/sr (passo «flux»
+    della pipeline completato) e il fattore di conversione sta solo nella tabella dei
+    singoli rivelatori. La 1.0 non riconosceva l'unità («sky … ?») e non dava le
+    magnitudini; ora unità, area del pixel (0,055″ dei mosaici, da wcsinfo.pixel_scale)
+    e data (coadd_info.time_first) vengono lette correttamente.
+
+------------------------------------------------------------------------------
 INSTALLAZIONE
-  cd ~/Claude/Astropy/programma_romanpipe/versione_1.0
+  cd ~/Claude/Astropy/programma_romanpipe/versione_1.1
   bash crea_eseguibile_ubuntu.sh 2>&1 | tee ~/Claude/Astropy/romanpipe_compila.txt
 Fa l'autotest, compila, rifà l'autotest sull'eseguibile e mette RomanPipe nel menu
 e sulla Scrivania. Prima copia le tabelle delle simulazioni da ~/Scaricati.
@@ -37,7 +45,7 @@ SCHEDA «CERCA»
 
 SCHEDA «SCARICA»
   Coda con avanzamento e velocità; «Ferma» e «Riprendi» (un file interrotto riparte
-  da dove si era fermato). Un rivelatore pesa ~200–280 MB, un mosaico ~385 MB.
+  da dove si era fermato). Un rivelatore pesa ~205 MB, un mosaico ~500 MB.
   Cartella predefinita: ~/Scrivania/Astronomia/Roman (simulazioni/ e mast/).
 
 SCHEDA «ANALIZZA»
@@ -55,7 +63,7 @@ SCHEDA «ANALIZZA»
   - Converti in FITS / AutoAstroPipe: FITS con l'estensione SCI e il WCS in
     fits_per_autoastropipe/ (scritto senza astropy); «AutoAstroPipe» lo apre.
 
-LIMITI NOTI (1.0)
+LIMITI NOTI (1.1)
   - Le coordinate vengono dal contorno del campo (s_region): errore di qualche pixel
     ai bordi, distorsione non corretta (servirebbero le librerie gwcs/asdf).
   - Nelle simulazioni GBTDS il WCS può essere spostato di qualche decina di secondi

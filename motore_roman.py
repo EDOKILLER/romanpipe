@@ -18,7 +18,7 @@ coordinate, mosaico dei 18 rivelatori di un'esposizione, conversione in FITS
 (per AutoAstroPipe). I risultati (grafici, CSV) sono in inglese.
 
 Usa solo numpy, scipy, matplotlib e PyYAML (+ astropy solo per scrivere i FITS).
-(C) 2026 Edoardo Battistel - RomanPipe 1.0
+(C) 2026 Edoardo Battistel - RomanPipe 1.1
 """
 import csv
 import json
@@ -39,7 +39,7 @@ import numpy as np
 import roman_asdf as RA
 
 NOME_PROGRAMMA = "RomanPipe"
-VERSIONE = "1.0"
+VERSIONE = "1.1"
 AUTORE = "Edoardo Battistel"
 FIRMA = f"© 2026 {AUTORE}"
 UA = f"RomanPipe/{VERSIONE} (Python urllib)"
@@ -58,7 +58,7 @@ MANIFESTI = {   # nome del file -> (descrizione, livello)
     "gbtds_manifest.ecsv": ("Simulazione GBTDS (centro della Via Lattea)", "L2"),
     "hlwas_coadd_manifest.ecsv": ("Simulazione HLWAS: mosaici", "L3"),
 }
-DIMENSIONE_TIPICA_MB = {"L2": 200.0, "L3": 385.0}
+DIMENSIONE_TIPICA_MB = {"L2": 205.0, "L3": 500.0}     # misurati: _cal 205 MB, _coadd 502 MB
 
 
 # =============================================================================
@@ -614,15 +614,26 @@ class Analisi:
             self.area_pixel = RA._numero(RA._prendi(foto, "pixel_area"))
             self.programma = RA._testo(RA._valore(f.meta, "observation", "program")
                                        or RA._valore(f.meta, "program", "investigator_name") or "")
+            # 1.1: i mosaici L3 (MosaicModel) hanno il passo «flux» completato: dati già in MJy/sr;
+            # il fattore di conversione sta solo nella tabella dei singoli rivelatori
+            self.flux_fatto = RA._testo(RA._valore(f.meta, "cal_step", "flux")).upper() == "COMPLETE"
+            scala_wcsinfo = RA._numero(RA._valore(f.meta, "wcsinfo", "pixel_scale"))
+            if not self.info.get("inizio"):
+                t = RA._valore(f.meta, "coadd_info", "time_first")
+                if RA._e_mappa(t):
+                    t = RA._prendi(t, "value")
+                self.info["inizio"] = RA._testo(t) if t is not None else ""
         finally:
             f.chiudi()
         u = (self.info.get("unita") or "").replace(" ", "")
-        if self.conversione and u.upper() in ("DN/S", "DN/SEC", ""):
-            self.unita_originale = "DN/s"
-            self.fattore_mjysr = float(self.conversione)
-        elif "MJY" in u.upper():
+        if scala_wcsinfo and not self.conversione:
+            self.area_pixel = math.radians(float(scala_wcsinfo)) ** 2
+        if self.flux_fatto or "MJY" in u.upper():
             self.unita_originale = "MJy/sr"
             self.fattore_mjysr = 1.0
+        elif self.conversione and u.upper() in ("DN/S", "DN/SEC", ""):
+            self.unita_originale = "DN/s"
+            self.fattore_mjysr = float(self.conversione)
         else:
             self.unita_originale = u or "?"
             self.fattore_mjysr = None
@@ -1189,8 +1200,11 @@ def _server_prova(cartella, mast_token_buono="prova-buono"):
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/"
 
 
-def crea_asdf_prova(percorso, n_stelle=60, seme=1, lato=512, ra0=10.0, dec0=-40.0, filtro="F158", rivelatore="WFI07"):
-    """File Roman L2 sintetico (DN/s) con stelle gaussiane di flusso noto. Restituisce le stelle."""
+def crea_asdf_prova(percorso, n_stelle=60, seme=1, lato=512, ra0=10.0, dec0=-40.0, filtro="F158", rivelatore="WFI07",
+                    mosaico=False):
+    """File Roman sintetico con stelle gaussiane di flusso noto: L2 (DN/s, fattore 0,5 MJy/sr per DN/s)
+    oppure, con mosaico=True, L3 come i mosaici di romancal (MJy/sr, passo flux COMPLETE, niente
+    photometry, scala in wcsinfo.pixel_scale, data in coadd_info.time_first). Restituisce le stelle."""
     rng = np.random.default_rng(seme)
     img = rng.normal(0.8, 0.05, (lato, lato)).astype(np.float32)
     yy, xx = np.mgrid[0:lato, 0:lato]
@@ -1215,6 +1229,16 @@ def crea_asdf_prova(percorso, n_stelle=60, seme=1, lato=512, ra0=10.0, dec0=-40.
             "exposure": {"exposure_time": 139.8, "start_time": "2027-01-02T03:04:05.000"},
             "photometry": {"conversion_megajanskys": 0.5, "pixel_area": (0.11 / 206264.806) ** 2},
             "wcsinfo": {"s_region": s_region, "ra_ref": ra0, "dec_ref": dec0}}
+    if mosaico:
+        meta = {"model_type": "MosaicModel", "product_type": "p_visit_coadd", "telescope": "ROMAN",
+                "instrument": {"name": "WFI", "optical_element": filtro},
+                "cal_step": {"flux": "COMPLETE", "resample": "COMPLETE"},
+                "coadd_info": {"exposure_time": 495.6, "time_first": "2027-07-05T14:41:26.000"},
+                "wcsinfo": {"s_region": s_region, "pixel_scale": scala, "ra": ra0, "dec": dec0}}
+        img = img * 0.5                                   # MJy/sr (stesso fattore del file L2)
+        RA.scrivi_asdf_prova(percorso, {"meta": meta}, {"data": img, "weight": np.ones_like(img)})
+        return stelle
+    meta["cal_step"] = {"flux": "INCOMPLETE", "photom": "COMPLETE"}
     RA.scrivi_asdf_prova(percorso, {"meta": meta}, {"data": img, "dq": dq})
     return stelle
 
@@ -1295,6 +1319,23 @@ def autotest_motore(cartella, stampa=print):
                       ("mosaico", lambda f: disegna_mosaico(f, [Leggera(p)]))):
         out = salva_figura(fun, cart / f"prova_{nome}.png", 8, 6, 80)
         v(out.exists() and out.stat().st_size > 5000, f"figura «{nome}» salvata")
+    # 1.1: mosaico L3 (dati già in MJy/sr) – prima le magnitudini non c'erano
+    p3 = cart / "r00342_p_v01004001001009_999m00x00y00_f158_coadd.asdf"
+    stelle3 = crea_asdf_prova(p3, seme=2, mosaico=True)
+    a3 = Analisi(p3)
+    s3 = a3.trova_sorgenti(soglia=5)
+    sc3 = []
+    for x, y, fl in stelle3:
+        d = [math.hypot(q["x"] - x, q["y"] - y) for q in s3]
+        if d and min(d) < 1.5:
+            q = s3[int(np.argmin(d))]
+            if q["mag_ab"] is not None:
+                sc3.append(q["mag_ab"] + 2.5 * math.log10(fl * 0.5 * a3.area_pixel * 1e6 / JANSKY_AB))
+    v(a3.info["livello"] == "L3" and a3.unita_originale == "MJy/sr" and a3.fattore_mjysr == 1.0
+      and a3.info["inizio"].startswith("2027-07-05"), f"mosaico L3: unità {a3.unita_originale}, data {a3.info['inizio'][:10]}")
+    v(len(sc3) >= 50 and abs(float(np.median(sc3)) - 0.012) < 0.03,
+      f"mosaico L3: magnitudini AB per {len(sc3)} stelle, scarto mediano "
+      f"{float(np.median(sc3)) if sc3 else float('nan'):+.3f} mag")
     fp, ok_f, _ = converti_fits(p, cart / "fits")
     h = leggi_fits_sci(fp)
     v(ok_f and h[1][0]["EXTNAME"] == "SCI" and h[0][0]["FILTER"] == "F158" and "CD1_1" in h[1][0],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ROMANPIPE 1.0 - i dati del Nancy Grace Roman Space Telescope
+ROMANPIPE 1.1 - i dati del Nancy Grace Roman Space Telescope
 ============================================================
 (C) 2026 Edoardo Battistel - licenza BSD-3
 
@@ -506,7 +506,7 @@ class Programma:
         rp.pulsante("Cambia…", self.cambia_cartella)
         rp.pulsante("Apri", self.apri_cartella)
         col.aggiungi(rp)
-        col.aggiungi(fc.Etichetta(i, "Ogni file di un rivelatore pesa circa 200–280 MB, un mosaico circa 385 MB. "
+        col.aggiungi(fc.Etichetta(i, "Ogni file di un rivelatore pesa circa 205 MB, un mosaico circa 500 MB. "
                                      "Un file interrotto riparte da dove si era fermato.", f, style="Piccolo.TLabel"))
         rp2 = fc.RigaPulsanti(i, f)
         self.b_ferma = rp2.pulsante("Ferma", self.ferma_scarico)
