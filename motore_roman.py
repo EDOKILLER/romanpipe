@@ -18,7 +18,7 @@ coordinate, mosaico dei 18 rivelatori di un'esposizione, conversione in FITS
 (per AutoAstroPipe). I risultati (grafici, CSV) sono in inglese.
 
 Usa solo numpy, scipy, matplotlib e PyYAML (+ astropy solo per scrivere i FITS).
-(C) 2026 Edoardo Battistel - RomanPipe 1.1
+(C) 2026 Edoardo Battistel - RomanPipe 1.2
 """
 import csv
 import json
@@ -39,7 +39,7 @@ import numpy as np
 import roman_asdf as RA
 
 NOME_PROGRAMMA = "RomanPipe"
-VERSIONE = "1.1"
+VERSIONE = "1.2"
 AUTORE = "Edoardo Battistel"
 FIRMA = f"© 2026 {AUTORE}"
 UA = f"RomanPipe/{VERSIONE} (Python urllib)"
@@ -52,6 +52,7 @@ MAST_MISSIONI = ("roman", "roman_wfi")
 NED_URL = "https://ned.ipac.caltech.edu/srs/ObjectLookup"
 TEMPO_MAX = 60
 JANSKY_AB = 3631.0
+RAGGIO_APERTURA_ARCSEC = 0.33       # 3 pixel dei rivelatori (0,11″), 6 pixel dei mosaici L3 (0,055″)
 
 MANIFESTI = {   # nome del file -> (descrizione, livello)
     "hlwas_manifest.ecsv": ("Simulazione HLWAS (campo di galassie)", "L2"),
@@ -658,24 +659,41 @@ class Analisi:
         return riduci(self.img, lato)
 
     # ---------------------------------------------------------- sorgenti
-    def trova_sorgenti(self, soglia=5.0, raggio=3.0, massimo=150000, fermo=None, avvisa=None):
+    def scala_pixel(self):
+        """Secondi d'arco per pixel (0,11″ rivelatori, 0,055″ mosaici L3); None se non si sa."""
+        if self.area_pixel:
+            return math.degrees(math.sqrt(self.area_pixel)) * 3600
+        s = scala_pixel_arcsec(self.wcs) if self.wcs is not None else float("nan")
+        return s if np.isfinite(s) else None
+
+    def trova_sorgenti(self, soglia=5.0, raggio_arcsec=RAGGIO_APERTURA_ARCSEC, massimo=150000, fermo=None, avvisa=None):
         """Sorgenti = massimi locali dell'immagine lisciata sopra soglia × rumore (va bene anche nei
-        campi affollati del bulge, dove le stelle si toccano); fotometria in un'apertura circolare."""
+        campi affollati del bulge, dove le stelle si toccano); fotometria in un'apertura circolare.
+        1.2: apertura e lisciatura in secondi d'arco (uguali su rivelatori e mosaici) e rumore MISURATO
+        sull'immagine lisciata: nei mosaici ricampionati il rumore dei pixel vicini è correlato e la
+        formula per pixel indipendenti lo sottostimava (decine di migliaia di finte sorgenti)."""
         from scipy import ndimage as ndi
         d = self.img
+        scala = self.scala_pixel() or 0.11
+        raggio = max(1.5, raggio_arcsec / scala)          # 3 px sui rivelatori, 6 px sui mosaici
+        sigma_l = max(1.0, raggio / 3.0)
         if avvisa:
             avvisa("stima del fondo del cielo")
         fondo, rumore = fondo_e_rumore(d)
         lav = np.where(np.isfinite(d), d - fondo, 0.0).astype(np.float32)
-        liscia = ndi.gaussian_filter(lav, 1.0)
-        rumore_liscio = rumore / (2 * math.sqrt(math.pi) * 1.0)          # rumore dopo la gaussiana σ=1
+        liscia = ndi.gaussian_filter(lav, sigma_l)
+        teorico = rumore / (2 * math.sqrt(math.pi) * sigma_l)            # se i pixel fossero indipendenti
+        rumore_liscio = rumore_misurato(liscia, np.isfinite(d))
+        self.correlazione = max(1.0, rumore_liscio / teorico) if teorico > 0 else 1.0
         if fermo is not None and fermo.is_set():
             raise InterruptedError("analisi fermata")
         if avvisa:
             avvisa("ricerca delle sorgenti")
-        massimi = (liscia == ndi.maximum_filter(liscia, size=5, mode="nearest")) & (liscia > soglia * rumore_liscio)
-        massimi[:3, :] = massimi[-3:, :] = False
-        massimi[:, :3] = massimi[:, -3:] = False
+        lato = max(5, 2 * int(round(raggio * 0.8)) + 1)
+        massimi = (liscia == ndi.maximum_filter(liscia, size=lato, mode="nearest")) & (liscia > soglia * rumore_liscio)
+        b = int(math.ceil(raggio))
+        massimi[:b, :] = massimi[-b:, :] = False
+        massimi[:, :b] = massimi[:, -b:] = False
         yy, xx = np.nonzero(massimi)
         picchi = liscia[yy, xx]
         ordine = np.argsort(-picchi)[:massimo]
@@ -692,7 +710,8 @@ class Analisi:
             raise InterruptedError("analisi fermata")
         if avvisa:
             avvisa(f"fotometria di {len(xc)} sorgenti")
-        flussi, errori = fotometria_apertura(lav, xc, yc, raggio, rumore, self.info.get("esposizione") or 0)
+        flussi, errori = fotometria_apertura(lav, xc, yc, raggio, rumore, self.info.get("esposizione") or 0,
+                                             self.correlazione)
         cattivi = ~np.isfinite(d)
         vicini_nan = ndi.maximum_filter(cattivi.astype(np.uint8), size=int(2 * raggio + 1))[yy, xx] > 0
         ra = dec = None
@@ -710,6 +729,7 @@ class Analisi:
             uscita.append(rec)
         self.sorgenti = uscita
         self.fondo, self.rumore = fondo, rumore
+        self.raggio_px, self.raggio_arcsec, self.soglia = raggio, raggio * scala, soglia
         return uscita
 
     def magnitudine(self, flusso, errore=None):
@@ -730,6 +750,10 @@ class Analisi:
                     f"level {self.info['livello']}, units of flux: {self.unita_originale} x pixel\n")
             f.write(f"# AB magnitudes from meta.photometry (conversion_megajanskys={self.fattore_mjysr}, "
                     f"pixel_area={self.area_pixel} sr); coordinates: {RA._ascii(self.wcs_descr)}\n")
+            if getattr(self, "raggio_px", None):
+                f.write(f"# aperture radius {self.raggio_arcsec:.2f} arcsec = {self.raggio_px:.2f} px; threshold "
+                        f"{self.soglia:g} x measured noise of the smoothed image (correlation factor "
+                        f"{self.correlazione:.2f})\n")
             f.write(f"# {FIRMA}\n")
             w = csv.DictWriter(f, fieldnames=campi, extrasaction="ignore")
             w.writeheader()
@@ -785,7 +809,21 @@ def fondo_e_rumore(img, maglia=64):
     return fondo.astype(np.float32), rumore
 
 
-def fotometria_apertura(img_senza_fondo, x, y, raggio, rumore, esposizione=0.0):
+def rumore_misurato(img, validi=None, campioni=2_000_000):
+    """Rumore (σ) di un'immagine dal MAD dei pixel, tolte le sorgenti brillanti (due passate)."""
+    v = img[validi] if validi is not None else img.ravel()
+    v = v[np.isfinite(v)]
+    v = v[:: max(1, v.size // campioni)]
+    if v.size == 0:
+        return float("nan")
+    med = np.median(v)
+    s = np.median(np.abs(v - med)) * 1.4826
+    v = v[np.abs(v - med) < 5 * s] if s > 0 else v
+    med = np.median(v)
+    return float(np.median(np.abs(v - med)) * 1.4826)
+
+
+def fotometria_apertura(img_senza_fondo, x, y, raggio, rumore, esposizione=0.0, correlazione=1.0):
     """Somma dei pixel entro raggio da (x, y) (pixel interi, NaN già a 0) ed errore: rumore del cielo
     più rumore di Poisson della sorgente (immagini in DN/s: conteggi ≈ flusso × tempo di posa)."""
     r = int(math.ceil(raggio))
@@ -805,7 +843,9 @@ def fotometria_apertura(img_senza_fondo, x, y, raggio, rumore, esposizione=0.0):
         flussi[k] = float(pezzo[dentro].sum())
     npix = dentro.sum()
     poisson = np.clip(flussi, 0, None) / esposizione if esposizione and esposizione > 0 else 0.0
-    errori = np.sqrt(npix * rumore ** 2 + poisson)
+    # con rumore correlato (mosaici ricampionati) l'errore del cielo in un'apertura è più grande:
+    # si usa il rapporto fra rumore misurato e teorico dell'immagine lisciata
+    errori = np.sqrt(npix * (rumore * correlazione) ** 2 + poisson)
     return flussi, errori
 
 
@@ -1201,23 +1241,27 @@ def _server_prova(cartella, mast_token_buono="prova-buono"):
 
 
 def crea_asdf_prova(percorso, n_stelle=60, seme=1, lato=512, ra0=10.0, dec0=-40.0, filtro="F158", rivelatore="WFI07",
-                    mosaico=False):
+                    mosaico=False, correlato=False):
     """File Roman sintetico con stelle gaussiane di flusso noto: L2 (DN/s, fattore 0,5 MJy/sr per DN/s)
     oppure, con mosaico=True, L3 come i mosaici di romancal (MJy/sr, passo flux COMPLETE, niente
     photometry, scala in wcsinfo.pixel_scale, data in coadd_info.time_first). Restituisce le stelle."""
     rng = np.random.default_rng(seme)
     img = rng.normal(0.8, 0.05, (lato, lato)).astype(np.float32)
+    if correlato:                      # come un mosaico ricampionato: pixel vicini correlati
+        from scipy import ndimage as ndi
+        r = ndi.gaussian_filter(rng.normal(0, 1, (lato, lato)), 1.2)
+        img = (0.8 + 0.05 * r / r.std()).astype(np.float32)
     yy, xx = np.mgrid[0:lato, 0:lato]
     stelle = []
     for k in range(n_stelle):
         x, y = rng.uniform(20, lato - 20, 2)
         fl = float(10 ** rng.uniform(1.0, 3.0))           # DN/s totali
-        s = 1.0
+        s = 2.0 if mosaico else 1.0          # stessa stella: σ = 0,11″ = 1 px rivelatore = 2 px mosaico
         img += (fl / (2 * math.pi * s * s) * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * s * s))).astype(np.float32)
         stelle.append((x, y, fl))
     dq = np.zeros((lato, lato), dtype=np.uint32)
     dq[5:9, 5:9] = 1
-    scala = 0.11 / 3600
+    scala = (0.055 if mosaico else 0.11) / 3600
     vert = []
     for px, py in ((-0.5, -0.5), (-0.5, lato - 0.5), (lato - 0.5, lato - 0.5), (lato - 0.5, -0.5)):
         xi, eta = -(px - (lato - 1) / 2) * scala, (py - (lato - 1) / 2) * scala
@@ -1304,7 +1348,7 @@ def autotest_motore(cartella, stampa=print):
             scarti_pos.append(min(d))
     v(trovate >= 0.9 * len(stelle), f"sorgenti trovate: {trovate} su {len(stelle)} stelle ({len(sorg)} in tutto)")
     med = float(np.median(scarti_mag)) if scarti_mag else 99
-    # apertura di 3 px su una gaussiana σ=1: dentro c'è il 98,9 % del flusso → +0,012 mag
+    # apertura di 0,33″ = 3 px su una gaussiana σ=1: dentro c'è il 98,9 % del flusso → +0,012 mag
     v(abs(med - 0.012) < 0.03, f"magnitudini AB: scarto mediano {med:+.3f} mag (atteso +0,012 per l'apertura)")
     v(np.median(scarti_pos) < 0.3, f"posizioni: scarto mediano {np.median(scarti_pos):.2f} pixel")
     q = sorg[0]
@@ -1336,6 +1380,15 @@ def autotest_motore(cartella, stampa=print):
     v(len(sc3) >= 50 and abs(float(np.median(sc3)) - 0.012) < 0.03,
       f"mosaico L3: magnitudini AB per {len(sc3)} stelle, scarto mediano "
       f"{float(np.median(sc3)) if sc3 else float('nan'):+.3f} mag")
+    # 1.2: mosaico con rumore correlato e NESSUNA stella → quasi nessuna sorgente finta
+    p4 = cart / "r00342_p_v01004001001009_999m00x00y01_f158_coadd.asdf"
+    crea_asdf_prova(p4, n_stelle=0, seme=3, mosaico=True, correlato=True)
+    a4 = Analisi(p4)
+    s4 = a4.trova_sorgenti(soglia=5)
+    v(len(s4) <= 3 and a4.correlazione > 1.5,
+      f"rumore correlato senza stelle: {len(s4)} finte sorgenti (al massimo 3), correlazione ×{a4.correlazione:.1f}")
+    v(abs(a3.raggio_px - 6.0) < 0.1 and abs(a.raggio_px - 3.0) < 0.1,
+      f"apertura di 0,33″: {a.raggio_px:.1f} px sui rivelatori, {a3.raggio_px:.1f} px sui mosaici")
     fp, ok_f, _ = converti_fits(p, cart / "fits")
     h = leggi_fits_sci(fp)
     v(ok_f and h[1][0]["EXTNAME"] == "SCI" and h[0][0]["FILTER"] == "F158" and "CD1_1" in h[1][0],

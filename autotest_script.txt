@@ -1,4 +1,4 @@
-=== AUTOTEST RomanPipe 1.1 – 08/12/2026 16:36:02
+=== AUTOTEST RomanPipe 1.2 – 08/12/2026 19:37:58
 Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
 --- 1. Calcoli (dati sintetici, server locali)
   OK  manifesto letto: 6 righe (attese 6)
@@ -13,7 +13,7 @@ Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
   OK  unità: DN/s, fattore MJy/sr 0.5
   OK  WCS dal contorno del campo, pixel 0.1100″
   OK  sorgenti trovate: 58 su 60 stelle (59 in tutto)
-  OK  magnitudini AB: scarto mediano +0.018 mag (atteso +0,012 per l'apertura)
+  OK  magnitudini AB: scarto mediano +0.027 mag (atteso +0,012 per l'apertura)
   OK  posizioni: scarto mediano 0.28 pixel
   OK  coordinate delle sorgenti (< 0,2″)
   OK  CSV delle sorgenti (in inglese)
@@ -21,7 +21,9 @@ Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
   OK  figura «magnitudini» salvata
   OK  figura «mosaico» salvata
   OK  mosaico L3: unità MJy/sr, data 2027-07-05
-  OK  mosaico L3: magnitudini AB per 59 stelle, scarto mediano +0.016 mag
+  OK  mosaico L3: magnitudini AB per 58 stelle, scarto mediano +0.014 mag
+  OK  rumore correlato senza stelle: 0 finte sorgenti (al massimo 3), correlazione ×3.7
+  OK  apertura di 0,33″: 3.0 px sui rivelatori, 6.0 px sui mosaici
   OK  conversione in FITS senza astropy (f158_wfi07.fits, pixel identici)
   OK  descrizione veloce del file
   OK  scarico ripreso da un .parziale (Range)
@@ -38,11 +40,11 @@ Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
   scala 200 %: finestra 2704×1456 pixel, riga 96 px, dpi grafici 490
   705 controlli della finestra, 0 problemi
 --- RIASSUNTO
-  OK   calcoli su dati sintetici  – 30/30
+  OK   calcoli su dati sintetici  – 32/32
   OK   FITS letto da astropy (WCS compreso)
-  OK   file simulato vero: sorgenti e magnitudini  – r0034001001001001001_0001_wfi0…: 150000 sorgenti, mediana 23.24 mag, 5.4 s
-  OK   tabelle vere delle simulazioni  – 340862 file, ricerca 50/50 in 0.3 s
-  OK   tabelle e file all'avvio  – 6 righe, 3 file
+  OK   file simulato vero: sorgenti e magnitudini  – r0034001001001001001_0001_wfi0…: 145062 sorgenti, mediana 23.20 mag, 5.7 s
+  OK   tabelle vere delle simulazioni  – 340862 file, ricerca 50/50 in 0.4 s
+  OK   tabelle e file all'avvio  – 6 righe, 4 file
   OK   ricerca fra le simulazioni  – 4 file (attesi 4)
   OK   selezione
   OK   MAST chiuso: avviso chiaro, nessun errore  – MAST non apre ancora i dati Roman
@@ -53,7 +55,7 @@ Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
   OK   salva risultati
   OK   conversione in FITS
   OK   sorgenti nel file scaricato  – 59 sorgenti
-  OK   file dei risultati  – 2026-12-08_1636_r0099901001001001001_0001_wfi07_f158_cal
+  OK   file dei risultati  – 2026-12-08_1938_r0099901001001001001_0001_wfi07_f158_cal
   OK   FITS per AutoAstroPipe
   OK   grafici dell'analisi disegnati
   OK   finestra  – 705 controlli, 0 problemi

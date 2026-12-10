@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ROMANPIPE 1.1 - i dati del Nancy Grace Roman Space Telescope
+ROMANPIPE 1.2 - i dati del Nancy Grace Roman Space Telescope
 ============================================================
 (C) 2026 Edoardo Battistel - licenza BSD-3
 
@@ -863,6 +863,9 @@ class Programma:
             m = [q["mag_ab"] for q in a.sorgenti if q.get("mag_ab") is not None]
             righe.append("")
             righe.append(f"Sorgenti: {len(a.sorgenti)} sopra {self.v_soglia.get()} volte il rumore")
+            righe.append(f"Apertura {a.raggio_arcsec:.2f}″ = {a.raggio_px:.1f} pixel; rumore dell'immagine lisciata "
+                         f"misurato = {a.correlazione:.1f} volte quello di pixel indipendenti"
+                         + (" (rumore correlato del mosaico o fondo di stelle non risolte)" if a.correlazione > 1.3 else ""))
             if m:
                 e = [q["mag_err"] for q in a.sorgenti if q.get("mag_ab") is not None]
                 lim = M.limite_5sigma(m, e)
