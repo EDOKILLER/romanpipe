@@ -1,4 +1,4 @@
-=== AUTOTEST RomanPipe 1.2 – 08/12/2026 19:37:58
+=== AUTOTEST RomanPipe 1.3 – 09/12/2026 19:33:36
 Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
 --- 1. Calcoli (dati sintetici, server locali)
   OK  manifesto letto: 6 righe (attese 6)
@@ -29,25 +29,32 @@ Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
   OK  scarico ripreso da un .parziale (Range)
   OK  dimensione remota (HEAD)
   OK  scarico fermato dal pulsante
-  OK  MAST senza token: messaggio chiaro
-  OK  MAST chiuso (401): messaggio chiaro
-  OK  MAST aperto: risultati letti
-  OK  MAST: scelta del file _cal.asdf fra i prodotti
+  OK  server di prova come MAST: con «Accept: application/json» risponde 204 vuoto
+  OK  MAST (formato del sito): 2 rivelatori L2, niente Accept né token, missione roman_wfi
+  OK  condizioni inviate: {'program_category': 'COM', 'program': '1060', 'productLevel': '2', 'optical_element': 'F158'}
+  OK  MAST: mosaico L3 a cono, raggio ridotto a 30′ (1800″)
+  OK  MAST sovraccarico (500): messaggio chiaro
+  OK  MAST: scelto r0099901001001001001_0001_wfi07_f158_cal.asdf (214 MB), non i file di riferimento
+  OK  MAST: scarico tramite retrieve_product (rimando a S3)
+  OK  MAST: indirizzo della miniatura
 --- 2. Finestra
 --- 3. Controllo della finestra (libreria comune)
   scala 100 %: finestra 2704×1456 pixel, riga 49 px, dpi grafici 250
   scala 150 %: finestra 2704×1456 pixel, riga 73 px, dpi grafici 372
   scala 200 %: finestra 2704×1456 pixel, riga 96 px, dpi grafici 490
-  705 controlli della finestra, 0 problemi
+  711 controlli della finestra, 0 problemi
 --- RIASSUNTO
-  OK   calcoli su dati sintetici  – 32/32
+  OK   calcoli su dati sintetici  – 36/36
   OK   FITS letto da astropy (WCS compreso)
-  OK   file simulato vero: sorgenti e magnitudini  – r0034001001001001001_0001_wfi0…: 145062 sorgenti, mediana 23.20 mag, 5.7 s
+  OK   file simulato vero: sorgenti e magnitudini  – r0034001001001001001_0001_wfi0…: 145062 sorgenti, mediana 23.20 mag, 5.5 s
   OK   tabelle vere delle simulazioni  – 340862 file, ricerca 50/50 in 0.4 s
-  OK   tabelle e file all'avvio  – 6 righe, 4 file
+  OK   tabelle e file all'avvio  – 6 righe, 5 file
   OK   ricerca fra le simulazioni  – 4 file (attesi 4)
   OK   selezione
-  OK   MAST chiuso: avviso chiaro, nessun errore  – MAST non apre ancora i dati Roman
+  OK   MAST: ricerca del programma 1060 (dati veri, formato del sito)  – 2 righe, condizioni {'program_category': 'COM', 'program': '1060', 'productLevel': '2'}
+  OK   MAST: scarico del file _cal.asdf (retrieve_product)  – scaricato
+  OK   MAST: indirizzo della miniatura
+  OK   MAST sovraccarico: avviso chiaro, nessun errore  – MAST è sovraccarico: riprova tra qualche minuto
   OK   scarico in coda  – scaricato
   OK   anteprima
   OK   sorgenti
@@ -55,9 +62,9 @@ Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
   OK   salva risultati
   OK   conversione in FITS
   OK   sorgenti nel file scaricato  – 59 sorgenti
-  OK   file dei risultati  – 2026-12-08_1938_r0099901001001001001_0001_wfi07_f158_cal
+  OK   file dei risultati  – 2026-12-09_1933_r0099901001001001001_0001_wfi07_f158_cal
   OK   FITS per AutoAstroPipe
   OK   grafici dell'analisi disegnati
-  OK   finestra  – 705 controlli, 0 problemi
+  OK   finestra  – 711 controlli, 0 problemi
   OK   nessun errore nella finestra
-20/20 – AUTOTEST SUPERATO
+23/23 – AUTOTEST SUPERATO

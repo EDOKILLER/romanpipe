@@ -1,4 +1,4 @@
-ROMANPIPE 1.2 – i dati del Nancy Grace Roman Space Telescope
+ROMANPIPE 1.3 – i dati del Nancy Grace Roman Space Telescope
 © 2026 Edoardo Battistel · licenza BSD-3
 
 Cerca i file del telescopio spaziale Roman, li fa scegliere, li scarica e li analizza.
@@ -8,6 +8,21 @@ ATTENZIONE: i file di Roman NON sono FITS ma ASDF (.asdf). RomanPipe li legge
 direttamente e, se servono, li converte in FITS per AutoAstroPipe, FITS Lab o DS9.
 
 ------------------------------------------------------------------------------
+NOVITÀ DELLA 1.3 (9/12/2026) – I DATI VERI DI ROMAN
+  - L'archivio di Roman su MAST è aperto a tutti dall'8/12/2026: per ora ci sono i
+    dati della messa in servizio (913 264 dataset il 9/12). Niente account né token.
+  - Scheda «Cerca», «Dove cercare» = «MAST: dati veri di Roman»; la tendina «Dati veri
+    consigliati da STScI» ha i gruppi raccomandati dalla pagina RDox «Roman
+    Commissioning Datasets» (prime immagini 1059–1061, centro galattico, Orione,
+    NGC 1433 con la supernova, M13, Grande Nube, COSMOS, …): si cerca tutto il
+    programma, oppure, con «Tutti», una zona del cielo (raggio al massimo 30′).
+  - Rivelatori (L2): file _cal.asdf da ~214 MB; mosaici (L3): _coadd.asdf da ~28 MB.
+    Lo scarico passa da MAST (retrieve_product) e finisce in Roman/mast/.
+  - MAST in questi giorni è molto carico: una ricerca può durare 1–2 minuti; se MAST
+    è sovraccarico RomanPipe lo dice e basta riprovare.
+  - Corretto: con l'intestazione HTTP «Accept: application/json» MAST rispondeva
+    sempre «nessun contenuto»; ora non la manda più.
+
 NOVITÀ DELLA 1.2 (8/12/2026)
   - Sorgenti: il rumore dell'immagine lisciata ora è MISURATO, non calcolato con la
     formula per pixel indipendenti. Nei mosaici ricampionati i pixel vicini sono
@@ -28,7 +43,7 @@ NOVITÀ DELLA 1.1 (8/12/2026)
 
 ------------------------------------------------------------------------------
 INSTALLAZIONE
-  cd ~/Claude/Astropy/programma_romanpipe/versione_1.2
+  cd ~/Claude/Astropy/programma_romanpipe/versione_1.3
   bash crea_eseguibile_ubuntu.sh 2>&1 | tee ~/Claude/Astropy/romanpipe_compila.txt
 Fa l'autotest, compila, rifà l'autotest sull'eseguibile e mette RomanPipe nel menu
 e sulla Scrivania. Prima copia le tabelle delle simulazioni da ~/Scaricati.
@@ -43,11 +58,8 @@ SCHEDA «CERCA»
       Servono le tre tabelle «manifest» del Roman Research Nexus
       (hlwas_manifest.ecsv, gbtds_manifest.ecsv, hlwas_coadd_manifest.ecsv):
       RomanPipe le prende da sé da ~/Scaricati, oppure «Importa le tabelle».
-    - MAST, dati veri: con il token personale (Opzioni: «Token MAST…»; si crea su
-      https://auth.mast.stsci.edu/token con l'account MyST). L'8/12/2026 MAST
-      rispondeva «Only authorized users can make search API calls» anche con il
-      token: durante la messa in servizio la ricerca è riservata alla missione.
-      I dati diventano pubblici con l'inizio della scienza (gennaio 2027).
+    - MAST, dati veri di Roman: aperto a tutti dall'8/12/2026, senza token (vedi
+      «Novità della 1.3»).
   Oggetto o coordinate: un nome (cercato su NED) o «RA Dec» in gradi, oppure un
   campo della tendina «Campi pronti». Raggio, filtro, rivelatori (livello 2,
   un file per rivelatore) o mosaici (livello 3), rivelatore, esposizione intera.
@@ -75,15 +87,15 @@ SCHEDA «ANALIZZA»
   - Converti in FITS / AutoAstroPipe: FITS con l'estensione SCI e il WCS in
     fits_per_autoastropipe/ (scritto senza astropy); «AutoAstroPipe» lo apre.
 
-LIMITI NOTI (1.2)
+LIMITI NOTI (1.3)
   - Le coordinate vengono dal contorno del campo (s_region): errore di qualche pixel
     ai bordi, distorsione non corretta (servirebbero le librerie gwcs/asdf).
   - Nelle simulazioni GBTDS il WCS può essere spostato di qualche decina di secondi
     d'arco (problema noto della simulazione, vedi il tutorial CCS di STScI).
   - Le magnitudini sono di apertura (0,33″) senza correzione d'apertura: per le
     stelle mancano pochi centesimi, per le galassie estese di più.
-  - La parte MAST è scritta sul formato verificato l'8/12/2026 ma non ancora
-    provata su dati veri (MAST era chiuso): da riprovare a gennaio 2027.
+  - I dati della messa in servizio hanno qualità variabile (vedi RDox «Commissioning
+    Data Considerations»); i primi file veri vanno guardati con occhio critico.
 
 AUTOTEST
   python3 romanpipe.py --autotest

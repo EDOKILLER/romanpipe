@@ -1,14 +1,14 @@
 #!/bin/bash
-# RomanPipe 1.2 – autotest, compilazione con PyInstaller e installazione su Ubuntu
+# RomanPipe 1.3 – autotest, compilazione con PyInstaller e installazione su Ubuntu
 # © 2026 Edoardo Battistel · licenza BSD-3
-# Uso: bash crea_eseguibile_ubuntu.sh   (dalla cartella versione_1.2; chiudere prima il programma)
+# Uso: bash crea_eseguibile_ubuntu.sh   (dalla cartella versione_1.3; chiudere prima il programma)
 set -e
 cd "$(dirname "$0")"
 PY="$HOME/Claude/Astropy/venv_compila/bin/python"
 NOME="RomanPipe"
 CLASSE="Romanpipe"           # classe vera della finestra Tk (solo l'iniziale maiuscola)
 
-echo "=== RomanPipe 1.2 – $(date '+%d/%m/%Y %H:%M') ==="
+echo "=== RomanPipe 1.3 – $(date '+%d/%m/%Y %H:%M') ==="
 if pgrep -f "$HOME/.local/bin/$NOME" >/dev/null 2>&1; then
     echo "Il programma è aperto: chiudilo prima (altrimenti «File di testo occupato»)."; exit 1
 fi

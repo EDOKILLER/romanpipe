@@ -18,7 +18,7 @@ coordinate, mosaico dei 18 rivelatori di un'esposizione, conversione in FITS
 (per AutoAstroPipe). I risultati (grafici, CSV) sono in inglese.
 
 Usa solo numpy, scipy, matplotlib e PyYAML (+ astropy solo per scrivere i FITS).
-(C) 2026 Edoardo Battistel - RomanPipe 1.2
+(C) 2026 Edoardo Battistel - RomanPipe 1.3
 """
 import csv
 import json
@@ -39,7 +39,7 @@ import numpy as np
 import roman_asdf as RA
 
 NOME_PROGRAMMA = "RomanPipe"
-VERSIONE = "1.2"
+VERSIONE = "1.3"
 AUTORE = "Edoardo Battistel"
 FIRMA = f"© 2026 {AUTORE}"
 UA = f"RomanPipe/{VERSIONE} (Python urllib)"
@@ -48,7 +48,28 @@ FILTRI = ["F062", "F087", "F106", "F129", "F146", "F158", "F184", "F213"]
 RIVELATORI = [f"WFI{i:02d}" for i in range(1, 19)]
 S3_BASE = "https://stpubdata.s3.amazonaws.com/"
 MAST_BASE = "https://mast.stsci.edu/search/{m}/api/v0.1/{servizio}"
-MAST_MISSIONI = ("roman", "roman_wfi")
+MAST_MISSIONI = ("roman_wfi", "roman")
+MAST_MB = {"L2": 214.0, "L3": 27.5}       # file veri (9/12/2026): _cal 214 MB, _coadd 27,5 MB
+MAST_TEMPO = 240                           # la ricerca Roman di MAST è lenta (30–100 s, dicembre 2026)
+MAST_RAGGIO_MAX = 0.5                      # gradi: oltre 30′ MAST risponde 400
+CATEGORIE_MAST = {"COM": "messa in servizio", "GI,CCS,NASA": "scienza", "CAL": "calibrazione"}
+# gruppi di dati consigliati da STScI (RDox «Roman Commissioning Datasets», 8/12/2026)
+GRUPPI_MAST = {
+    "Tutti (cerca per zona del cielo)": None,
+    "F · prime immagini (1059)": "1059",
+    "F · NGC 1316, Fornax A (1060)": "1060",
+    "F · prime immagini (1061)": "1061",
+    "B · centro galattico (1054)": "1054",
+    "C · Nebulosa di Orione (1083)": "1083",
+    "H · NGC 1433, SN 2026ahvu (1089)": "1089",
+    "L · ammasso M13 (1055)": "1055",
+    "M · Grande Nube affollata (1018)": "1018",
+    "Q · LMC, astrometria (1006)": "1006",
+    "G · campo COSMOS (1049)": "1049",
+    "A · Euclid Deep Field South (1062)": "1062",
+    "E · campo di Kepler (1087)": "1087",
+    "P · stelle standard (1009)": "1009",
+}
 NED_URL = "https://ned.ipac.caltech.edu/srs/ObjectLookup"
 TEMPO_MAX = 60
 JANSKY_AB = 3631.0
@@ -122,7 +143,8 @@ def _richiesta(url, dati=None, intestazioni=None, metodo=None, timeout=TEMPO_MAX
     if dati is not None:
         corpo = json.dumps(dati).encode()
         h["Content-Type"] = "application/json"
-        h.setdefault("Accept", "application/json")
+        # NIENTE «Accept: application/json»: con quella intestazione la ricerca Roman di MAST
+        # risponde sempre 204 vuoto (verificato il 9/12/2026)
     req = urllib.request.Request(url, data=corpo, headers=h,
                                  method=metodo or ("POST" if corpo is not None else "GET"))
     return urllib.request.urlopen(req, timeout=timeout)
@@ -440,8 +462,11 @@ def manifesti_mancanti(cartella=None):
     return [n for n in MANIFESTI if not (cart / n).exists()]
 
 
-def url_miniatura(riga):
-    """Le simulazioni hanno accanto ai prodotti un *_thumb.png (miniatura)."""
+def url_miniatura(riga, mast=None):
+    """Le simulazioni hanno accanto ai prodotti un *_thumb.png (miniatura); per MAST la chiede a
+    retrieve_product (<fileSetName>_thumb.png, ~10–80 kB)."""
+    if riga.get("mast"):
+        return (mast or Mast()).url_prodotto(riga["uri"] + "_thumb.png")
     u = riga["url"]
     for s in ("_cal.asdf", "_coadd.asdf"):
         if u.endswith(s):
@@ -453,15 +478,31 @@ def url_miniatura(riga):
 # MAST (dati veri)
 # =============================================================================
 class MastNonAperto(Exception):
-    """MAST non lascia cercare i dati Roman a questo account (es. durante la messa in servizio)."""
+    """MAST non lascia cercare o scaricare questi dati (401/403)."""
+
+
+class MastLento(Exception):
+    """MAST sovraccarico: risposta vuota (204), errore 5xx o tempo scaduto. Riprovare più tardi."""
 
 
 class Mast:
-    def __init__(self, token=None, base=MAST_BASE, missioni=MAST_MISSIONI):
-        self.token = token if token is not None else leggi_token()
+    """Ricerca e scarico dei dati Roman da MAST (formato del sito, verificato il 9/12/2026):
+    POST .../search/roman_wfi/api/v0.1/search, niente token, niente intestazione Accept;
+    condizioni program_category ("COM" = messa in servizio), program, productLevel, optical_element,
+    detector; cono al massimo 30′; scarico con retrieve_product (rimanda a S3)."""
+
+    COLONNE = ["fileSetName", "productLevel", "optical_element", "detector", "ra", "dec", "visit_start_time",
+               "exposure_start_time", "exposure_time", "program", "program_title", "program_category",
+               "exposure_type", "dataset_category", "access", "s_region"]
+
+    def __init__(self, token=None, base=MAST_BASE, missioni=MAST_MISSIONI, tempo=MAST_TEMPO, usa_token=False):
+        # i dati Roman pubblici non vogliono il token; resta solo per il futuro (dati riservati)
+        self.token = (token if token is not None else leggi_token()) if usa_token else None
         self.base = base
         self.missioni = missioni
         self.missione = missioni[0]
+        self.tempo = tempo
+        self.ultimo_totale = None
 
     def _int(self):
         return {"Authorization": f"token {self.token}"} if self.token else {}
@@ -469,41 +510,60 @@ class Mast:
     def _post(self, servizio, corpo, missione=None):
         url = self.base.format(m=missione or self.missione, servizio=servizio)
         try:
-            with _richiesta(url, dati=corpo, intestazioni=self._int()) as r:
-                return json.loads(r.read().decode("utf-8"))
+            with _richiesta(url, dati=corpo, intestazioni=self._int(), timeout=self.tempo) as r:
+                testo = r.read()
+                if r.status == 204 or not testo.strip():
+                    raise MastLento("MAST ha risposto senza contenuto (204): in questi giorni la ricerca Roman "
+                                    "è molto carica. Riprova tra qualche minuto.")
+                return json.loads(testo.decode("utf-8"))
         except urllib.error.HTTPError as e:
             testo = ""
             try:
                 testo = e.read().decode("utf-8", "replace")
             except Exception:
                 pass
+            dettaglio = ""
+            try:
+                dettaglio = json.loads(testo).get("detail", "")
+            except Exception:
+                dettaglio = testo[:200]
             if e.code in (401, 403):
-                dettaglio = ""
-                try:
-                    dettaglio = json.loads(testo).get("detail", "")
-                except Exception:
-                    pass
-                raise MastNonAperto(
-                    ("MAST non lascia ancora cercare i dati Roman a questo account"
-                     if self.token else "MAST chiede il token personale (menu Opzioni → Token MAST)")
-                    + (f" (risposta: «{dettaglio}»)" if dettaglio else "")
-                    + ". Durante la messa in servizio la ricerca è riservata al gruppo della missione; "
-                      "i dati diventano pubblici con l'inizio delle operazioni scientifiche (gennaio 2027).")
-            raise IOError(f"MAST HTTP {e.code}: {testo[:300]}")
+                raise MastNonAperto(f"MAST non lascia vedere questi dati (HTTP {e.code}"
+                                    + (f": «{dettaglio}»" if dettaglio else "") + ").")
+            if e.code >= 500:
+                raise MastLento(f"MAST è sovraccarico (HTTP {e.code}). Riprova tra qualche minuto.")
+            raise IOError(f"MAST HTTP {e.code}: {dettaglio or testo[:300]}")
+        except (TimeoutError, OSError) as e:
+            if isinstance(e, (MastLento, MastNonAperto)):
+                raise
+            if "timed out" in str(e).lower() or isinstance(e, TimeoutError):
+                raise MastLento(f"MAST non ha risposto entro {self.tempo // 60} minuti (è sotto forte carico). "
+                                "Riprova più tardi o restringi la ricerca (programma, filtro, livello).")
+            raise
 
-    def cerca(self, ra=None, dec=None, raggio=0.5, filtri=None, livello="L2", rivelatore=None, limite=500):
-        colonne = ["fileSetName", "productLevel", "optical_element", "detector", "ra", "dec",
-                   "visit_start_time", "exposure_time", "program", "program_title", "s_region", "skycell_name"]
+    def corpo_ricerca(self, ra=None, dec=None, raggio=0.2, filtri=None, livello="L2", rivelatore=None,
+                      limite=500, programma=None, categoria="COM", solo_conteggio=False):
         condizioni = []
+        if categoria:
+            condizioni.append({"program_category": categoria})
+        if programma:
+            condizioni.append({"program": str(programma).strip()})
         if livello:
             condizioni.append({"productLevel": livello.strip("L")})
         if filtri and len(filtri) == 1:
             condizioni.append({"optical_element": list(filtri)[0]})
         if rivelatore:
             condizioni.append({"detector": rivelatore})
-        corpo = {"select_cols": colonne, "conditions": condizioni, "limit": int(limite), "offset": 0}
-        if ra is not None:
-            corpo.update({"target": [f"{ra} {dec}"], "radius": float(raggio) * 3600, "radius_units": "arcseconds"})
+        corpo = {"conditions": condizioni, "limit": int(limite), "offset": 0, "skip_count": False,
+                 "count_only": bool(solo_conteggio), "select_cols": list(self.COLONNE)}
+        if ra is not None and dec is not None:
+            r = min(float(raggio), MAST_RAGGIO_MAX) * 3600
+            corpo.update({"target": [f"{ra} {dec}"], "radius": r, "radius_units": "arcseconds"})
+        return corpo
+
+    def cerca(self, ra=None, dec=None, raggio=0.2, filtri=None, livello="L2", rivelatore=None, limite=500,
+              programma=None, categoria="COM"):
+        corpo = self.corpo_ricerca(ra, dec, raggio, filtri, livello, rivelatore, limite, programma, categoria)
         ultimo = None
         for m in self.missioni:
             try:
@@ -514,22 +574,29 @@ class Mast:
                 ultimo = e
         else:
             raise ultimo
+        self.ultimo_totale = j.get("totalResults") if isinstance(j, dict) else None
         righe = j.get("results") if isinstance(j, dict) else j
         uscita = []
         for r in righe or []:
-            if filtri and str(r.get("optical_element", "")).upper() not in filtri:
+            filtro = str(r.get("optical_element") or "").upper()
+            if filtri and filtro not in filtri:
                 continue
+            livelli = str(r.get("productLevel") or "")
+            liv = "L3" if (str(r.get("dataset_category") or "") == "skycell" or
+                           ("3" in livelli and "2" not in livelli)) else "L2"
             ra_r, dec_r = r.get("ra"), r.get("dec")
-            uscita.append({"fonte": "MAST (dati veri)", "livello": "L" + str(r.get("productLevel", "")).strip("L"),
-                           "filtro": str(r.get("optical_element", "")).upper(), "rivelatore": str(r.get("detector") or "").upper(),
+            nome = str(r.get("fileSetName"))
+            uscita.append({"fonte": "MAST (dati veri)", "livello": liv, "livelli": livelli, "filtro": filtro,
+                           "rivelatore": str(r.get("detector") or "").upper(),
                            "ra": float(ra_r) if ra_r is not None else float("nan"),
                            "dec": float(dec_r) if dec_r is not None else float("nan"),
-                           "data": str(r.get("visit_start_time") or "")[:19],
-                           "esposizione": float(r.get("exposure_time") or 0), "uri": str(r.get("fileSetName")),
-                           "url": None, "nome": str(r.get("fileSetName")), "gruppo": str(r.get("fileSetName")),
-                           "distanza": (float(distanza_gradi(ra, dec, ra_r, dec_r)) if ra is not None and ra_r is not None else None),
-                           "mb": DIMENSIONE_TIPICA_MB.get("L" + str(r.get("productLevel", "")).strip("L")),
-                           "mast": True})
+                           "data": str(r.get("visit_start_time") or r.get("exposure_start_time") or "")[:19],
+                           "esposizione": float(r.get("exposure_time") or 0), "uri": nome, "url": None,
+                           "nome": nome, "gruppo": re.sub(r"_wfi\d\d_", "_", nome),
+                           "programma": str(r.get("program") or ""), "titolo": str(r.get("program_title") or ""),
+                           "distanza": (float(distanza_gradi(ra, dec, ra_r, dec_r))
+                                        if ra is not None and ra_r is not None else None),
+                           "mb": MAST_MB.get(liv), "mast": True})
         return uscita
 
     def prodotti(self, dataset_ids):
@@ -540,34 +607,25 @@ class Mast:
             piatti.extend(p if isinstance(p, list) else [p])
         return [p for p in piatti if isinstance(p, dict)]
 
+    def url_prodotto(self, nome_file):
+        """retrieve_product rimanda a S3 (urllib segue il rimando; niente token)."""
+        return (self.base.format(m=self.missione, servizio="retrieve_product") + "?product_name="
+                + urllib.parse.quote(nome_file))
+
     def url_file(self, nome_file):
-        """Indirizzo vero del file (MAST rimanda a S3 con un indirizzo firmato: si segue senza token)."""
-        url = self.base.format(m=self.missione, servizio="retrieve_product") + "?product_name=" + urllib.parse.quote(nome_file)
+        return self.url_prodotto(nome_file), {}
 
-        class NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, *a, **k):
-                return None
-        apri = urllib.request.build_opener(NoRedirect)
-        try:
-            r = apri.open(urllib.request.Request(url, headers={"User-Agent": UA, **self._int()}), timeout=TEMPO_MAX)
-            r.close()
-            return url, self._int()                 # nessun rimando: si scarica da qui con il token
-        except urllib.error.HTTPError as e:
-            if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
-                return e.headers["Location"], {}
-            if e.code in (401, 403):
-                raise MastNonAperto("MAST non lascia scaricare questo file a questo account")
-            raise
-
-    def scegli_file(self, riga):
-        """Il file da scaricare per una riga di MAST (_cal.asdf o _coadd.asdf)."""
+    def scegli_file(self, riga, con_dimensione=False):
+        """Il file da scaricare per una riga di MAST: _cal.asdf (L2) o _coadd.asdf (L3).
+        Con con_dimensione=True restituisce (nome, MB)."""
         prod = self.prodotti([riga["uri"]])
-        nomi = [str(p.get("filename") or p.get("product_name") or p.get("uri") or "").split("/")[-1] for p in prod]
-        for suff in ("_cal.asdf", "_coadd.asdf", ".asdf"):
-            for n in nomi:
-                if n.endswith(suff):
-                    return n
-        raise IOError(f"nessun file .asdf fra i prodotti di {riga['uri']}")
+        voci = [(str(p.get("filename") or p.get("product_name") or p.get("uri") or "").split("/")[-1], p)
+                for p in prod]
+        for suff in ("_cal.asdf", "_coadd.asdf"):
+            for n, p in voci:
+                if n.endswith(suff) and n.startswith(riga["uri"]):
+                    return (n, (float(p.get("size") or 0) / 1e6) or None) if con_dimensione else n
+        raise IOError(f"nessun file _cal.asdf o _coadd.asdf fra i prodotti di {riga['uri']}")
 
 
 # =============================================================================
@@ -1169,7 +1227,10 @@ def trova_autoastropipe():
 # =============================================================================
 # PROVE AUTOMATICHE DEL MOTORE (senza rete: dati sintetici e server locali)
 # =============================================================================
-def _server_prova(cartella, mast_token_buono="prova-buono"):
+MAST_FILE_PROVA = {}      # nome del prodotto → file del server di prova (retrieve_product)
+
+
+def _server_prova(cartella):
     """Server HTTP locale: file con Range (come S3) e una finta API di MAST."""
     import http.server
     import socketserver
@@ -1179,31 +1240,66 @@ def _server_prova(cartella, mast_token_buono="prova-buono"):
             pass
 
         def _mast(self):
+            """Come il MAST vero (9/12/2026): 204 vuoto se c'è «Accept: application/json»;
+            niente token; 500 se program = "500" (sovraccarico); retrieve_product → 302 al file."""
             if "/api/v0.1/" not in self.path:
                 return False
             n = int(self.headers.get("Content-Length") or 0)
             corpo = json.loads(self.rfile.read(n) or b"{}") if n else {}
-            if self.headers.get("Authorization") != f"token {mast_token_buono}":
-                testo = json.dumps({"detail": "Only authorized users can make search API calls"}).encode()
-                self.send_response(401)
-            elif self.path.endswith("/search"):
-                testo = json.dumps({"results": [
-                    {"fileSetName": "r0099901001001001001_0001_wfi07", "productLevel": "2", "optical_element": "F158",
-                     "detector": "WFI07", "ra": 10.0, "dec": -40.0, "visit_start_time": "2027-01-02T03:04:05",
-                     "exposure_time": 139.8, "program": "999"}], "totalResults": 1, "eco": corpo}).encode()
-                self.send_response(200)
+            self.server.richieste.append({"percorso": self.path, "corpo": corpo, "accept": self.headers.get("Accept"),
+                                          "token": self.headers.get("Authorization")})
+            codice = 200
+            if "application/json" in (self.headers.get("Accept") or ""):
+                self.send_response(204)
+                self.end_headers()
+                return True
+            if self.path.endswith("/search"):
+                cond = {k: v for c in corpo.get("conditions", []) for k, v in c.items()}
+                if cond.get("program") == "500":
+                    codice, testo = 500, b"Internal Server Error"
+                elif corpo.get("radius", 0) > 1800:
+                    codice, testo = 400, json.dumps({"detail": "Radius greater than 30 arcminutes is not supported"}).encode()
+                else:
+                    righe = [{"fileSetName": f"r0099901001001001001_0001_wfi{k:02d}_f158", "productLevel": "1, 2, 4",
+                              "optical_element": "F158", "detector": f"WFI{k:02d}", "ra": 10.0 + 0.01 * (k - 7),
+                              "dec": -40.0, "visit_start_time": "2026-11-02T03:04:05", "exposure_time": 139.8,
+                              "program": 999, "program_title": "CAR 169.2 prova", "program_category": "COM",
+                              "dataset_category": "detector", "exposure_type": "WFI_IMAGE"} for k in (7, 8)]
+                    righe.append({"fileSetName": "r00999_p_v01001001001001_001m00x00y00_f158", "productLevel": "3, 4",
+                                  "optical_element": "F158", "detector": None, "ra": 10.0, "dec": -40.0,
+                                  "visit_start_time": None, "exposure_start_time": None, "exposure_time": 1453.6,
+                                  "program": 999, "program_category": "COM", "dataset_category": "skycell"})
+                    if cond.get("productLevel"):
+                        righe = [r for r in righe if cond["productLevel"] in r["productLevel"]]
+                    testo = json.dumps({"results": [] if corpo.get("count_only") else righe,
+                                        "totalResults": len(righe), "search_params": corpo}).encode()
             elif self.path.endswith("/post_list_products"):
-                testo = json.dumps({"products": [[{"filename": "r0099901001001001001_0001_wfi07_f158_cal.asdf", "size": 10},
-                                                  {"filename": "r0099901001001001001_0001_wfi07_f158_thumb.png"}]]}).encode()
-                self.send_response(200)
+                prod = []
+                for d in corpo.get("dataset_ids", []):
+                    suff = ("_coadd.asdf", "_cat.parquet", "_thumb.png") if "_p_" in d else (
+                        "_uncal.asdf", "_cal.asdf", "_cat.parquet", "_thumb.png")
+                    prod += [{"filename": d + s_, "size": 214437526 if s_ == "_cal.asdf" else 1000, "file_suffix": s_[:-5]}
+                             for s_ in suff]
+                prod.append({"filename": "roman_wfi_flat_0478.asdf", "size": 134539282, "category": "REFERENCE"})
+                testo = json.dumps({"products": prod}).encode()
+            elif "/retrieve_product" in self.path:
+                nome = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("product_name", [""])[0]
+                self.send_response(302)
+                self.send_header("Location", "/" + urllib.parse.quote(MAST_FILE_PROVA.get(nome, nome)))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return True
             else:
-                testo = b"{}"
-                self.send_response(404)
+                codice, testo = 404, b"{}"
+            self.send_response(codice)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(testo)))
             self.end_headers()
             self.wfile.write(testo)
             return True
+
+        def do_GET_mast(self):
+            return "/retrieve_product" in self.path and self._mast()
 
         def do_POST(self):
             self._mast()
@@ -1212,6 +1308,8 @@ def _server_prova(cartella, mast_token_buono="prova-buono"):
             self.do_GET(solo_testa=True)
 
         def do_GET(self, solo_testa=False):
+            if self.do_GET_mast():
+                return
             p = Path(cartella) / urllib.parse.unquote(self.path.lstrip("/").split("?")[0])
             if not p.is_file():
                 self.send_response(404)
@@ -1236,6 +1334,7 @@ def _server_prova(cartella, mast_token_buono="prova-buono"):
 
     srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Gestore)
     srv.daemon_threads = True
+    srv.richieste = []
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/"
 
@@ -1413,22 +1512,37 @@ def autotest_motore(cartella, stampa=print):
             v(False, "scarico fermato")
         except InterruptedError:
             v(True, "scarico fermato dal pulsante")
-        mast = Mast(token="", base=base + "search/{m}/api/v0.1/{servizio}")     # "" = nessun token (None = quello salvato)
+        mb = base + "search/{m}/api/v0.1/{servizio}"
+        req = urllib.request.Request(mb.format(m="roman_wfi", servizio="search"), data=b'{"conditions":[]}',
+                                     headers={"Content-Type": "application/json", "Accept": "application/json, */*"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            v(r.status == 204, "server di prova come MAST: con «Accept: application/json» risponde 204 vuoto")
+        mast = Mast(base=mb)
+        righe = mast.cerca(programma="1060", livello="L2", filtri=["F158"])
+        ult = srv.richieste[-1]
+        v(len(righe) == 2 and all(r["livello"] == "L2" and r["mast"] for r in righe) and ult["accept"] is None
+          and ult["token"] is None and mast.missione == "roman_wfi",
+          f"MAST (formato del sito): {len(righe)} rivelatori L2, niente Accept né token, missione {mast.missione}")
+        cond = {k: v_ for c in ult["corpo"]["conditions"] for k, v_ in c.items()}
+        v(cond == {"program_category": "COM", "program": "1060", "productLevel": "2", "optical_element": "F158"},
+          f"condizioni inviate: {cond}")
+        righe3 = mast.cerca(10.0, -40.0, 5.0, livello="L3")
+        v(len(righe3) == 1 and righe3[0]["livello"] == "L3" and srv.richieste[-1]["corpo"]["radius"] == 1800,
+          "MAST: mosaico L3 a cono, raggio ridotto a 30′ (1800″)")
         try:
-            mast.cerca(10, -40, 0.5)
-            v(False, "MAST senza token")
-        except MastNonAperto as e:
-            v("token" in str(e).lower(), "MAST senza token: messaggio chiaro")
-        mast = Mast(token="sbagliato", base=base + "search/{m}/api/v0.1/{servizio}")
-        try:
-            mast.cerca(10, -40, 0.5)
-            v(False, "MAST chiuso")
-        except MastNonAperto as e:
-            v("Only authorized" in str(e) and "gennaio 2027" in str(e), "MAST chiuso (401): messaggio chiaro")
-        mast = Mast(token="prova-buono", base=base + "search/{m}/api/v0.1/{servizio}")
-        righe = mast.cerca(10, -40, 0.5, filtri=["F158"])
-        v(len(righe) == 1 and righe[0]["filtro"] == "F158" and righe[0]["distanza"] < 1e-6, "MAST aperto: risultati letti")
-        v(mast.scegli_file(righe[0]).endswith("_cal.asdf"), "MAST: scelta del file _cal.asdf fra i prodotti")
+            mast.cerca(programma="500")
+            v(False, "MAST sovraccarico")
+        except MastLento as e:
+            v("sovraccarico" in str(e), "MAST sovraccarico (500): messaggio chiaro")
+        nome, mbyte = mast.scegli_file(righe[0], con_dimensione=True)
+        v(nome.endswith("_wfi07_f158_cal.asdf") and abs(mbyte - 214.4) < 0.1,
+          f"MAST: scelto {nome} ({mbyte:.0f} MB), non i file di riferimento")
+        MAST_FILE_PROVA[nome] = p.name
+        dest = cart / "scaricati" / nome
+        scarica(mast.url_prodotto(nome), dest)
+        v(dest.read_bytes() == p.read_bytes(), "MAST: scarico tramite retrieve_product (rimando a S3)")
+        v(url_miniatura(righe[0], mast).endswith("retrieve_product?product_name=r0099901001001001001_0001_wfi07_f158_thumb.png"),
+          "MAST: indirizzo della miniatura")
     finally:
         srv.shutdown()
     return sum(esiti), len(esiti)

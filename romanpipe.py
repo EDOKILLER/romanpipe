@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ROMANPIPE 1.2 - i dati del Nancy Grace Roman Space Telescope
+ROMANPIPE 1.3 - i dati del Nancy Grace Roman Space Telescope
 ============================================================
 (C) 2026 Edoardo Battistel - licenza BSD-3
 
@@ -33,7 +33,7 @@ import motore_roman as M
 
 NOME = "RomanPipe"
 VERSIONE = M.VERSIONE
-FONTI = ["Simulazioni ufficiali (subito)", "MAST, dati veri (con token)"]
+FONTI = ["Simulazioni ufficiali", "MAST: dati veri di Roman"]
 PRODOTTI = {"Rivelatori (livello 2)": "L2", "Mosaici (livello 3)": "L3"}
 MASSIMI = ["50", "100", "200", "500", "1000", "2000"]
 CAMPI_PRONTI = {          # valori brevi (≤ 34 caratteri, regola 22b)
@@ -46,7 +46,7 @@ CAMPI_PRONTI = {          # valori brevi (≤ 34 caratteri, regola 22b)
     "Centro galattico (Sgr A*)": (266.417, -29.008),
     "Fornax A (NGC 1316)": (50.674, -37.208),
 }
-BASE = {"fonte": FONTI[0], "raggio": "0.3", "filtro": "Tutti", "prodotti": "Rivelatori (livello 2)",
+BASE = {"gruppo": list(M.GRUPPI_MAST)[0], "fonte": FONTI[0], "raggio": "0.3", "filtro": "Tutti", "prodotti": "Rivelatori (livello 2)",
         "rivelatore": "Tutti", "massimo": "200", "oggetto": "267.807 -29.237", "cartella": ""}
 
 
@@ -141,13 +141,18 @@ class Programma:
         pan.metti(col, destra)
         i = col.interno
         intro = fc.Etichetta(i, "Cerca i file del telescopio Roman, scegli quelli che ti interessano nella "
-                                "tabella (clic, Ctrl+clic, Maiusc+clic; doppio clic = miniatura) e scaricali. Le simulazioni ufficiali si possono scaricare subito; "
-                                "i dati veri arrivano su MAST con l'inizio della scienza (gennaio 2027).", f)
+                                "tabella (clic, Ctrl+clic, Maiusc+clic; doppio clic = miniatura) e scaricali. Su MAST ci sono i dati "
+                                "veri della messa in servizio (dicembre 2026): MAST è lento in questi giorni, una "
+                                "ricerca può durare 1–2 minuti.", f)
         col.aggiungi(intro)
         f.nascondi_da_scala(intro)
         self.v_fonte = tk.StringVar(f.radice, value=self.imp.get("fonte", FONTI[0]))
         col.aggiungi(fc.RigaTendina(i, "Dove cercare", FONTI, self.v_fonte, larga=True, finestra=f,
                                     comando=lambda v: self.imp.imposta("fonte", v)))
+        gruppo = self.imp.get("gruppo", BASE["gruppo"])
+        self.v_gruppo = tk.StringVar(f.radice, value=gruppo if gruppo in M.GRUPPI_MAST else BASE["gruppo"])
+        col.aggiungi(fc.RigaTendina(i, "Dati veri consigliati da STScI (programma)", list(M.GRUPPI_MAST), self.v_gruppo,
+                                    larga=True, finestra=f, comando=self.scegli_gruppo))
         self.v_campo = tk.StringVar(f.radice, value=list(CAMPI_PRONTI)[0])
         col.aggiungi(fc.RigaTendina(i, "Campi pronti", list(CAMPI_PRONTI), self.v_campo, larga=True, finestra=f,
                                     comando=self.scegli_campo))
@@ -183,7 +188,6 @@ class Programma:
         col.aggiungi(self.e_cataloghi)
         rp3 = fc.RigaPulsanti(i, f)
         rp3.pulsante("Importa le tabelle", self.importa_tabelle)
-        rp3.pulsante("Token MAST…", self.token_mast)
         col.aggiungi(rp3)
         col.aggiungi(f.tendina_scala(i))
         # ---- destra: tabella, pulsanti, mappa
@@ -217,6 +221,18 @@ class Programma:
         self.g_cerca.grid(row=4, column=0, sticky="nsew")
         self.g_cerca.disegna(self._disegna_mappa)
 
+    def scegli_gruppo(self, valore):
+        self.imp.imposta("gruppo", valore)
+        if M.GRUPPI_MAST.get(valore):
+            self.v_fonte.set(FONTI[1])
+            self.imp.imposta("fonte", FONTI[1])
+            self.e_coord.configure(text=f"Programma {M.GRUPPI_MAST[valore]}: si cerca tutto il programma, "
+                                        f"senza guardare la zona del cielo.")
+
+    def programma_mast(self):
+        """Il numero di programma scelto, solo se la fonte è MAST."""
+        return M.GRUPPI_MAST.get(self.v_gruppo.get()) if self.v_fonte.get() == FONTI[1] else None
+
     def scegli_campo(self, valore):
         c = CAMPI_PRONTI.get(valore)
         if c:
@@ -225,6 +241,7 @@ class Programma:
             self.e_coord.configure(text=f"{valore}: RA {c[0]:.3f}°, Dec {c[1]:+.3f}°")
             if valore.startswith("Simulato"):
                 self.v_fonte.set(FONTI[0])
+            self.v_gruppo.set(list(M.GRUPPI_MAST)[0])
 
     def trova_coordinate(self, poi=None):
         testo = self.v_oggetto.get().strip()
@@ -270,14 +287,20 @@ class Programma:
         if self.lavoro_cerca is not None and self.lavoro_cerca.attivo:
             return
         testo = self.v_oggetto.get().strip()
-        c = M.leggi_coordinate(testo)
-        if c is None or self.centro is None or (self.centro[0], self.centro[1]) != c:
-            if c is None and (self.centro is None or self.centro[2] != testo):
-                self.trova_coordinate(poi=self.cerca)
-                return
-            if c is not None:
-                self.centro = (c[0], c[1], testo)
-        ra, dec, nome = self.centro
+        programma = self.programma_mast()
+        if programma:
+            ra = dec = None
+            nome = f"programma {programma}"
+            self.centro = None
+        else:
+            c = M.leggi_coordinate(testo)
+            if c is None or self.centro is None or (self.centro[0], self.centro[1]) != c:
+                if c is None and (self.centro is None or self.centro[2] != testo):
+                    self.trova_coordinate(poi=self.cerca)
+                    return
+                if c is not None:
+                    self.centro = (c[0], c[1], testo)
+            ra, dec, nome = self.centro
         cr = self._criteri()
         fonte = self.v_fonte.get()
         self.miniatura = None
@@ -296,11 +319,18 @@ class Programma:
                 return [self.catalogo.riga(i, dist) for i in idx]
         else:
             mast = M.Mast()
+            if ra is not None and cr["raggio"] > M.MAST_RAGGIO_MAX:
+                cr["raggio"] = M.MAST_RAGGIO_MAX
+                self.scrivi("MAST accetta al massimo 30′ di raggio: uso 0,5°")
 
             def lavoro(avvisa, fermo):
-                avvisa("Chiedo a MAST…")
-                righe = mast.cerca(ra, dec, cr["raggio"], cr["filtri"], cr["livello"], cr["rivelatore"], cr["limite"])
-                righe.sort(key=lambda r: r["distanza"] if r["distanza"] is not None else 1e9)
+                avvisa("Chiedo a MAST… (in questi giorni può volerci 1–2 minuti)")
+                righe = mast.cerca(ra, dec, cr["raggio"], cr["filtri"], cr["livello"], cr["rivelatore"], cr["limite"],
+                                   programma=programma)
+                righe.sort(key=lambda r: (r["distanza"] if r["distanza"] is not None else 1e9, r["nome"]))
+                if mast.ultimo_totale is not None and mast.ultimo_totale > len(righe):
+                    avvisa(f"MAST ne ha {mast.ultimo_totale}: mostro i primi {len(righe)} "
+                           f"(restringi con filtro, rivelatore o «Risultati al massimo»)")
                 return righe
 
         def fatto(righe):
@@ -312,15 +342,17 @@ class Programma:
 
         def errore(testo):
             ultima = testo.strip().splitlines()[-1]
-            if "MastNonAperto" in ultima:
+            if "MastNonAperto" in ultima or "MastLento" in ultima:
                 messaggio = ultima.split(":", 1)[1].strip()
-                self.stato("MAST non apre ancora i dati Roman")
-                self.sugg_cerca.mostra("MAST è chiuso per ora: prova le simulazioni ufficiali.")
+                lento = "MastLento" in ultima
+                self.stato("MAST è sovraccarico: riprova tra qualche minuto" if lento else "MAST non mostra questi dati")
+                self.sugg_cerca.mostra("MAST è molto lento in questi giorni: riprova tra poco, oppure cerca un "
+                                       "programma con un filtro solo." if lento else messaggio)
                 if not self.autotest:
-                    self.f.messaggio("MAST non è ancora aperto", messaggio)
+                    self.f.messaggio("MAST" + (" è sovraccarico" if lento else ""), messaggio)
                 return
             self._al_errore(testo)
-        self.stato(f"Cerco attorno a {nome} (raggio {cr['raggio']}°)…")
+        self.stato(f"Cerco: {nome}…" if programma else f"Cerco attorno a {nome} (raggio {cr['raggio']}°)…")
         self.lavoro_cerca = fc.Lavoro(self.f, lavoro, al_termine=fatto, al_errore=errore,
                                       pulsanti=[self.b_cerca, self.b_trova])
 
@@ -402,12 +434,12 @@ class Programma:
             self.f.messaggio("Miniatura", "Seleziona prima una riga della tabella.")
             return
         r = sel[0]
-        url = M.url_miniatura(r) if r.get("url") else None
+        url = M.url_miniatura(r) if (r.get("url") or r.get("mast")) else None
         if not url:
-            self.f.messaggio("Miniatura", "Per questo file non c'è una miniatura (i dati di MAST la avranno "
-                                          "quando l'archivio si apre).")
+            self.f.messaggio("Miniatura", "Per questo file non c'è una miniatura.")
             return
-        cache = M.cartella_dati() / "miniature" / Path(url).name
+        nome_cache = (r["uri"] + "_thumb.png") if r.get("mast") else Path(url).name
+        cache = M.cartella_dati() / "miniature" / nome_cache
 
         def lavoro(avvisa, fermo):
             M.scarica(url, cache, fermo=fermo)
@@ -597,9 +629,12 @@ class Programma:
                     intest = {}
                     url = r.get("url")
                     if r.get("mast"):
-                        nome = mast.scegli_file(r)
+                        avvisa(("stato", k, "chiedo a MAST l'elenco dei file…", None))
+                        nome, mb_veri = mast.scegli_file(r, con_dimensione=True)
                         q["percorso"] = q["percorso"].with_name(nome)
-                        url, intest = mast.url_file(nome)
+                        url = mast.url_prodotto(nome)
+                        if mb_veri:
+                            avvisa(("stato", k, "inizio…", mb_veri))
                     t0 = [time.time(), 0]
 
                     def progresso(f_, tot, k=k):
@@ -1092,24 +1127,58 @@ def autotest(scala=None):
     p.seleziona_tutti()
     fc.aspetta(r, 0.5)
     esiti.append(("selezione", len(p.righe_selezionate()) == 4, ""))
-    # MAST chiuso (server finto): il messaggio non deve essere un errore
+    # MAST (server finto che si comporta come quello vero del 9/12/2026)
     srv, base = M._server_prova(temp / "motore")
     try:
-        M.MAST_BASE_VECCHIA = M.MAST_BASE
         vecchio_init = M.Mast.__init__
 
-        def init_prova(self, token=None, base_=None, missioni=M.MAST_MISSIONI):
-            vecchio_init(self, token="sbagliato", base=base + "search/{m}/api/v0.1/{servizio}", missioni=missioni)
+        def init_prova(self, *a, **k):
+            k["base"] = base + "search/{m}/api/v0.1/{servizio}"
+            vecchio_init(self, *a, **k)
         M.Mast.__init__ = init_prova
-        p.v_fonte.set(FONTI[1])
         n_err = len(p.errori)
+        p.scegli_gruppo("F · NGC 1316, Fornax A (1060)")
+        p.v_gruppo.set("F · NGC 1316, Fornax A (1060)")
+        p.v_filtro.set("Tutti")
+        p.v_prodotti.set("Rivelatori (livello 2)")
         p.cerca()
         fc.aspetta(r, 0.3)
         attendi(libero("lavoro_cerca"), 30, "MAST")
-        esiti.append(("MAST chiuso: avviso chiaro, nessun errore", len(p.errori) == n_err and
-                      "MAST" in p.f.barra.var_stato.get(), p.f.barra.var_stato.get()))
+        cond = {k_: v_ for c_ in srv.richieste[-1]["corpo"].get("conditions", []) for k_, v_ in c_.items()} if srv.richieste else {}
+        esiti.append(("MAST: ricerca del programma 1060 (dati veri, formato del sito)",
+                      p.v_fonte.get() == FONTI[1] and len(p.risultati) == 2 and all(x.get("mast") for x in p.risultati)
+                      and cond.get("program") == "1060" and cond.get("program_category") == "COM"
+                      and srv.richieste[-1]["accept"] is None and len(p.errori) == n_err,
+                      f"{len(p.risultati)} righe, condizioni {cond}"))
+        for nome_ in [x["nome"] for x in p.risultati]:
+            M.MAST_FILE_PROVA[nome_ + "_cal.asdf"] = "r0099901001001001001_0001_wfi07_f158_cal.asdf"
+        p.tab_ris.albero.selection_set("0")
+        p.scarica_selezionati()
+        fc.aspetta(r, 0.3)
+        attendi(libero("lavoro_scarico"), 60, "scarico da MAST")
+        dest = temp / "motore" / "mast" / (p.risultati[0]["nome"] + "_cal.asdf")
+        esiti.append(("MAST: scarico del file _cal.asdf (retrieve_product)", dest.exists()
+                      and p.coda[-1]["stato"] == "scaricato" and abs((p.coda[-1].get("mb_veri") or 0) - 214.4) < 300,
+                      p.coda[-1]["stato"] if p.coda else "coda vuota"))
+        p.mostra_miniatura()
+        fc.aspetta(r, 0.3)
+        attendi(libero("lavoro_cerca"), 30, "miniatura MAST")
+        esiti.append(("MAST: indirizzo della miniatura", any("_thumb.png" in x["percorso"] for x in srv.richieste),
+                      ""))
+        M.GRUPPI_MAST["prova sovraccarico"] = "500"
+        p.v_gruppo.set("prova sovraccarico")
+        n_err = len(p.errori)
+        p.cerca()
+        fc.aspetta(r, 0.3)
+        attendi(libero("lavoro_cerca"), 30, "MAST sovraccarico")
+        esiti.append(("MAST sovraccarico: avviso chiaro, nessun errore", len(p.errori) == n_err and
+                      "sovraccarico" in p.f.barra.var_stato.get(), p.f.barra.var_stato.get()))
+        del M.GRUPPI_MAST["prova sovraccarico"]
         M.Mast.__init__ = vecchio_init
+        p.v_gruppo.set(list(M.GRUPPI_MAST)[0])
         p.v_fonte.set(FONTI[0])
+        p.coda = []
+        p._aggiorna_coda()
         # scarico dal server locale
         p.risultati = [{"nome": "r0099901001001001001_0001_wfi07_f158_cal.asdf", "filtro": "F158", "rivelatore": "WFI07",
                         "livello": "L2", "ra": 10.0, "dec": -40.0, "data": "", "mb": 1.0, "distanza": 0.0,
