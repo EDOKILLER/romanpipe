@@ -1,0 +1,72 @@
+ROMANPIPE 1.0 – i dati del Nancy Grace Roman Space Telescope
+© 2026 Edoardo Battistel · licenza BSD-3
+
+Cerca i file del telescopio spaziale Roman, li fa scegliere, li scarica e li analizza.
+Ispirato ad AutoAstroPipe (ne usa il lettore dei file .asdf, roman_asdf.py).
+
+ATTENZIONE: i file di Roman NON sono FITS ma ASDF (.asdf). RomanPipe li legge
+direttamente e, se servono, li converte in FITS per AutoAstroPipe, FITS Lab o DS9.
+
+------------------------------------------------------------------------------
+INSTALLAZIONE
+  cd ~/Claude/Astropy/programma_romanpipe/versione_1.0
+  bash crea_eseguibile_ubuntu.sh 2>&1 | tee ~/Claude/Astropy/romanpipe_compila.txt
+Fa l'autotest, compila, rifà l'autotest sull'eseguibile e mette RomanPipe nel menu
+e sulla Scrivania. Prima copia le tabelle delle simulazioni da ~/Scaricati.
+
+------------------------------------------------------------------------------
+SCHEDA «CERCA»
+  Dove cercare:
+    - Simulazioni ufficiali: le simulazioni STScI dei programmi di Roman (campo di
+      galassie HLWAS attorno a RA 9,2° Dec −44,1°; centro della Via Lattea GBTDS
+      attorno a RA 267,8° Dec −29,2°), 340 862 file in tutto. Si scaricano subito,
+      senza account, dal bucket pubblico di Amazon (stpubdata).
+      Servono le tre tabelle «manifest» del Roman Research Nexus
+      (hlwas_manifest.ecsv, gbtds_manifest.ecsv, hlwas_coadd_manifest.ecsv):
+      RomanPipe le prende da sé da ~/Scaricati, oppure «Importa le tabelle».
+    - MAST, dati veri: con il token personale (Opzioni: «Token MAST…»; si crea su
+      https://auth.mast.stsci.edu/token con l'account MyST). L'8/12/2026 MAST
+      rispondeva «Only authorized users can make search API calls» anche con il
+      token: durante la messa in servizio la ricerca è riservata alla missione.
+      I dati diventano pubblici con l'inizio della scienza (gennaio 2027).
+  Oggetto o coordinate: un nome (cercato su NED) o «RA Dec» in gradi, oppure un
+  campo della tendina «Campi pronti». Raggio, filtro, rivelatori (livello 2,
+  un file per rivelatore) o mosaici (livello 3), rivelatore, esposizione intera.
+  Nella tabella: clic, Ctrl+clic, Maiusc+clic per scegliere; doppio clic = miniatura.
+  «Scarica i selezionati» → scheda «Scarica».
+
+SCHEDA «SCARICA»
+  Coda con avanzamento e velocità; «Ferma» e «Riprendi» (un file interrotto riparte
+  da dove si era fermato). Un rivelatore pesa ~200–280 MB, un mosaico ~385 MB.
+  Cartella predefinita: ~/Scrivania/Astronomia/Roman (simulazioni/ e mast/).
+
+SCHEDA «ANALIZZA»
+  File: tutti i .asdf della cartella (anche in sottocartelle) e quelli aperti a mano
+  (per esempio scaricati dal Roman Research Nexus).
+  - Anteprima: immagine con stretching asinh; i pixel segnati «DO_NOT_USE» sono vuoti.
+  - Sorgenti: massimi locali sopra «soglia × rumore» (vanno bene anche nei campi
+    affollati), fotometria in un'apertura di 3 pixel, magnitudini AB dal fattore di
+    calibrazione del file (meta.photometry: MJy/sr per DN/s e area del pixel),
+    coordinate RA/Dec. Al massimo le 150 000 sorgenti più brillanti.
+  - Mosaico: i rivelatori della stessa esposizione (fino a 18) messi al loro posto
+    nel cielo.
+  - Salva risultati: image.png, sources.csv, magnitudes.png, mosaic.png, summary.txt
+    in risultati/ (in inglese).
+  - Converti in FITS / AutoAstroPipe: FITS con l'estensione SCI e il WCS in
+    fits_per_autoastropipe/ (scritto senza astropy); «AutoAstroPipe» lo apre.
+
+LIMITI NOTI (1.0)
+  - Le coordinate vengono dal contorno del campo (s_region): errore di qualche pixel
+    ai bordi, distorsione non corretta (servirebbero le librerie gwcs/asdf).
+  - Nelle simulazioni GBTDS il WCS può essere spostato di qualche decina di secondi
+    d'arco (problema noto della simulazione, vedi il tutorial CCS di STScI).
+  - Le magnitudini sono di apertura (3 pixel) senza correzione d'apertura.
+  - La parte MAST è scritta sul formato verificato l'8/12/2026 ma non ancora
+    provata su dati veri (MAST era chiuso): da riprovare a gennaio 2027.
+
+AUTOTEST
+  python3 romanpipe.py --autotest
+Prove dei calcoli su dati sintetici (manifesti, ricerca, ASDF, sorgenti, magnitudini,
+coordinate, FITS, scarico con ripresa, MAST finto chiuso/aperto), sul file simulato
+vero in ~/Claude/Astropy/prove_roman e sulle tabelle vere se ci sono, poi la
+finestra a 100/150/200 % con la libreria comune.

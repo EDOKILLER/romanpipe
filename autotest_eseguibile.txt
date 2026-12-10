@@ -1,0 +1,59 @@
+=== AUTOTEST RomanPipe 1.0 – 08/12/2026 15:49:01
+Python 3.14.4, numpy 2.3.5, matplotlib 3.10.7+dfsg1
+--- 1. Calcoli (dati sintetici, server locali)
+  OK  manifesto letto: 6 righe (attese 6)
+  OK  cache .npz scritta e riletta
+  OK  ricerca a cono: 4 file entro 0,2° (attesi 4)
+  OK  esposizione intera: 2 rivelatori (attesi 2)
+  OK  indirizzo S3 pubblico dal manifesto
+  OK  indirizzo della miniatura
+  OK  coordinate decimali e sessagesimali
+  OK  distanza angolare
+  OK  file ASDF sintetico letto, pixel DO_NOT_USE = NaN
+  OK  unità: DN/s, fattore MJy/sr 0.5
+  OK  WCS dal contorno del campo, pixel 0.1100″
+  OK  sorgenti trovate: 58 su 60 stelle (59 in tutto)
+  OK  magnitudini AB: scarto mediano +0.018 mag (atteso +0,012 per l'apertura)
+  OK  posizioni: scarto mediano 0.28 pixel
+  OK  coordinate delle sorgenti (< 0,2″)
+  OK  CSV delle sorgenti (in inglese)
+  OK  figura «anteprima» salvata
+  OK  figura «magnitudini» salvata
+  OK  figura «mosaico» salvata
+  OK  conversione in FITS senza astropy (f158_wfi07.fits, pixel identici)
+  OK  descrizione veloce del file
+  OK  scarico ripreso da un .parziale (Range)
+  OK  dimensione remota (HEAD)
+  OK  scarico fermato dal pulsante
+  OK  MAST senza token: messaggio chiaro
+  OK  MAST chiuso (401): messaggio chiaro
+  OK  MAST aperto: risultati letti
+  OK  MAST: scelta del file _cal.asdf fra i prodotti
+  (astropy non c'è: salto la rilettura con astropy)
+--- 2. Finestra
+--- 3. Controllo della finestra (libreria comune)
+  scala 100 %: finestra 2704×1456 pixel, riga 49 px, dpi grafici 250
+  scala 150 %: finestra 2704×1456 pixel, riga 73 px, dpi grafici 372
+  scala 200 %: finestra 2704×1456 pixel, riga 96 px, dpi grafici 490
+  705 controlli della finestra, 0 problemi
+--- RIASSUNTO
+  OK   calcoli su dati sintetici  – 28/28
+  OK   file simulato vero: sorgenti e magnitudini  – r0034001001001001001_0001_wfi0…: 150000 sorgenti, mediana 23.24 mag, 4.2 s
+  OK   tabelle vere delle simulazioni  – 340862 file, ricerca 50/50 in 0.3 s
+  OK   tabelle e file all'avvio  – 6 righe, 2 file
+  OK   ricerca fra le simulazioni  – 4 file (attesi 4)
+  OK   selezione
+  OK   MAST chiuso: avviso chiaro, nessun errore  – MAST non apre ancora i dati Roman
+  OK   scarico in coda  – scaricato
+  OK   anteprima
+  OK   sorgenti
+  OK   mosaico
+  OK   salva risultati
+  OK   conversione in FITS
+  OK   sorgenti nel file scaricato  – 59 sorgenti
+  OK   file dei risultati  – 2026-12-08_1549_r0099901001001001001_0001_wfi07_f158_cal
+  OK   FITS per AutoAstroPipe
+  OK   grafici dell'analisi disegnati
+  OK   finestra  – 705 controlli, 0 problemi
+  OK   nessun errore nella finestra
+19/19 – AUTOTEST SUPERATO
