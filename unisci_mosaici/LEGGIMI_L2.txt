@@ -1,0 +1,71 @@
+UNISCI L2 2.0 (13/12/2026) – mosaico dei file L2 di Roman (un rivelatore per file)
+
+Cosa fa
+  I file L2 (*_cal.asdf) sono le immagini dei singoli rivelatori, con le loro distorsioni:
+  vanno ricampionati. La geometria vera di ogni file è il suo gwcs (già allineato a Gaia da
+  STScI), letto da gwcs_mini.py senza astropy (verificato su un file vero di Fornax A: gli
+  angoli del rivelatore tornano esattamente sulle coordinate del file).
+  Il mosaico usa la stessa griglia dei mosaici L3 di STScI ma con pixel da 0,11″ (la
+  risoluzione dei rivelatori): ogni pixel copre esattamente 2×2 pixel dei mosaici L3.
+
+  Per ogni filtro:
+    1. geometria di ogni file (polinomio inverso, scarto controllato);
+    2. livelli: fondo e GUADAGNO cambiano da un file all'altro (la conversione in MJy/sr
+       di ogni rivelatore ha un'incertezza di qualche %); nelle sovrapposizioni si misura il
+       rapporto di luminosità (Theil-Sen sull'alone della galassia) e poi la differenza di fondo;
+    3. ricampionamento bilineare dei pixel buoni (DN/s -> MJy/sr), media pesata;
+    4. secondo passaggio: si scartano i pixel anomali (raggi cosmici, pixel caldi);
+    5. confronto con il mosaico L3 di STScI (cartella «uniti», se c'è): spostamento in
+       pixel e rapporto di flusso; spostamento atteso ≈ 0.
+
+Risultati (cartella «uniti_L2», accanto a L2)
+  <nome>_<FILTRO>_L2.fits      un FITS per filtro (MJy/sr, WCS, NaN senza dati)
+  <nome>_L2_bianco_nero.png    tutti i filtri; <nome>_L2_colori.jpg se ci sono 2+ filtri
+  *_anteprima.png              versioni piccole
+
+Uso (terminale)
+  python3 ~/Claude/Astropy/programma_romanpipe/unisci_mosaici/unisci_l2.py ~/Scrivania/Astronomia/Roman/mast/Fornax_A/L2
+  Opzioni:
+    --filtri F062,F158   solo alcuni filtri
+    --max-file N         al più N file per filtro (prova veloce)
+    --senza-rigetto      un solo passaggio (più veloce, restano i raggi cosmici)
+    --riduzione 1        immagini a piena risoluzione (predefinito 2)
+    --solo-immagini      rifà solo le immagini dai FITS già fatti (pochi minuti)
+    --solo-confronto     rifà solo il confronto con i mosaici L3
+    --autotest           prova con file L2 finti (11 controlli)
+  Tempo: circa 8 secondi per file (due passaggi); Fornax A (336 file) ≈ 1 ora.
+
+File: unisci_l2.py, gwcs_mini.py, prova_l2.py (autotest), più unisci_mosaici.py e roman_asdf.py.
+
+Novità della 1.1
+  - Guadagni: nella 1.0 si pareggiava solo il fondo, e sull'alone di NGC 1316 restavano bande
+    lungo i bordi dei rivelatori (differenze di qualche % nella calibrazione). Ora ogni file ha
+    un guadagno e uno scalino; per tutti i file la media dei log-guadagni è 0 (la scala
+    complessiva resta la media delle calibrazioni di STScI).
+  - Il confronto fra file avviene negli stessi punti del cielo (mappe a blocchi interpolate).
+Prima prova (F062, 12/12): 140 file in 18 min; spostamento rispetto al mosaico L3 di STScI
+0,004″; rapporto di flusso 0,913 (da capire: la scala dei mosaici L3 è più alta del 9%).
+
+Novità della 1.2
+  - Ogni file ha ora anche un fondo INCLINATO (scalino + pendenza in x e in y del rivelatore),
+    misurato dalle differenze fra esposizioni sovrapposte: nella 1.1 si vedevano ancora i
+    bordi dei singoli rivelatori. La pendenza comune a tutto il cielo non si può misurare
+    dalle differenze: è fissata a zero nelle coordinate del CIELO (non del rivelatore), così
+    anche rivelatori ruotati (es. di 180°) vengono corretti bene.
+Prova F062 con la 1.1 (12/12): guadagni da 0,884 a 1,084; rapporto di flusso con L3 0,969.
+
+Novità della 1.3 (e di Unisci mosaici 1.4–1.5)
+  - Immagine a colori: il fondo cielo di ogni canale si misura nelle zone più scure del campo
+    (5% dei blocchi più scuri), non con la mediana: con l'alone di NGC 1316 che riempie il
+    campo la mediana non era il cielo e l'alone veniva verdastro.
+  - Confronto con L3: il rapporto di flusso si misura sulla luce diffusa (blocchi 16×16), non
+    sui pixel più brillanti, dove contano le differenze di nitidezza fra i ricampionamenti.
+  - --solo-immagini e --solo-confronto rileggono i FITS già fatti.
+Tutti i filtri con la 1.2 (13/12, 54 min): spostamenti rispetto a L3 0,001–0,004″; rapporti
+(misurati sui pixel brillanti) F062 0,969, F146 0,815, F158 0,819, F213 0,860.
+Confronto rifatto sulla luce diffusa (13/12): F062 0,971, F146 0,826, F158 0,828, F213 0,873.
+Causa probabile: i mosaici L3 scaricati sono dell'11/11 (romancal 1.0.3), i file L2 del 4/12
+(romancal 1.2.0, riferimento fotometrico roman_wfi_photom_0098): calibrazioni diverse.
+
+Versione 2.0 (13/12): niente più immagine a colori (la fa AutoAstroPipe con i FITS uniti);
+resta l'immagine in bianco e nero di controllo. Vedi LEGGIMI.txt.

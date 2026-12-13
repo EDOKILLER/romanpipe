@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+build/
+dist/
+venv*/
+*.spec
+autotest*.txt
+diagnostica*.txt
+*.asdf
+*.fits

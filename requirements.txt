@@ -1,0 +1,8 @@
+numpy
+scipy
+astropy
+asdf
+PyYAML
+Pillow
+matplotlib
+lz4
