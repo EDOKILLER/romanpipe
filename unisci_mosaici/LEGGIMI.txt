@@ -1,0 +1,35 @@
+UNISCI MOSAICI 2.0 e UNISCI L2 2.0 (13/12/2026) – unione dei file di Roman in FITS
+
+A cosa servono
+  Producono i FITS UNITI di un oggetto (uno per filtro, MJy/sr, con WCS e FILTER
+  nell'intestazione) da elaborare poi in AutoAstroPipe: rumore, fondo, stiramento, colori,
+  analisi. Ognuno scrive anche un'immagine in bianco e nero di CONTROLLO per vedere se
+  l'unione è venuta bene (niente gradini fra tasselli o rivelatori, niente buchi).
+  Le immagini a colori le fa AutoAstroPipe (le versioni fino alla 1.7 / 1.3 le facevano qui).
+
+UNISCI MOSAICI – mosaici L3 (*_coadd.asdf, tasselli «skycell» della griglia STScI)
+  Ogni tassello va al suo posto con uno spostamento intero di pixel (stessa proiezione):
+  niente ricampionamento. Fondi dei tasselli livellati sulle strisce sovrapposte.
+  python3 ~/Claude/Astropy/programma_romanpipe/unisci_mosaici/unisci_mosaici.py ~/Scrivania/Astronomia/Roman/mast/Fornax_A/L3
+  -> Fornax_A/uniti/Fornax_A_<FILTRO>.fits (0,055″/pixel) + Fornax_A_bianco_nero.png
+  Opzioni: --riduzione N (immagine di controllo), --nome, --uscita, --non-livellare, --autotest
+
+UNISCI L2 – file dei rivelatori (*_cal.asdf)
+  Ricampionati con la geometria esatta di ogni file (gwcs, allineato a Gaia), sulla stessa
+  griglia dei mosaici L3 con pixel da 0,11″ (un pixel = 2×2 pixel L3). Guadagno e fondo
+  inclinato di ogni file pareggiati sulle sovrapposizioni; raggi cosmici scartati;
+  confronto con i mosaici L3 (spostamento, rapporto di flusso). Vedi LEGGIMI_L2.txt.
+  python3 ~/Claude/Astropy/programma_romanpipe/unisci_mosaici/unisci_l2.py ~/Scrivania/Astronomia/Roman/mast/Fornax_A/L2
+  -> Fornax_A/uniti_L2/Fornax_A_<FILTRO>_L2.fits + Fornax_A_L2_bianco_nero.png
+
+In AutoAstroPipe
+  Apri la cartella «uniti» o «uniti_L2»: i FITS hanno già FILTER (F062 … F213, che
+  AutoAstroPipe conosce), BUNIT e WCS. Sono tutti sulla stessa griglia, quindi la
+  riproiezione per lo stack non cambia nulla. Nei FITS x cresce verso est (come nei file di
+  Roman): con il WCS le coordinate sono giuste, l'immagine può apparire specchiata.
+
+Storia
+  Unisci mosaici 1.0–1.7 (11–13/12): unione, livellamento dei fondi, poi tante prove sui
+  colori (bilanciamento, canali mancanti, fondi a piano e dall'alone): ora tutto questo lo
+  fa AutoAstroPipe. 2.0: solo FITS + controllo in bianco e nero.
+  Python di sistema con numpy, PyYAML, Pillow (lz4 per leggere in fretta i file compressi).
